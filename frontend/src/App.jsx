@@ -2,8 +2,24 @@ import { useState, useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import './index.css'
+import DropTimer from './components/DropTimer';
 
 import Blockcraft from './Blockcraft'
+
+// --- DYNAMIC API URL CONFIGURATION ---
+const API_URL = import.meta.env.VITE_API_URL;
+
+// --- CAROUSEL BACKGROUND IMAGES ---
+const heroBackgrounds = [
+  "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=2000", 
+  "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&q=80&w=2000", 
+  "https://images.unsplash.com/photo-1492288991661-058aa541ff43?auto=format&fit=crop&q=80&w=2000",
+  "https://images.unsplash.com/photo-1511511450040-677116ff389e?auto=format&fit=crop&q=80&w=2000",
+  "https://images.unsplash.com/photo-1509319117193-57bab727e09d?auto=format&fit=crop&q=80&w=2000", 
+  "https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&q=80&w=2000",
+  "https://images.unsplash.com/photo-1489987707023-afc7e6054679?auto=format&fit=crop&q=80&w=2000",
+  "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&q=80&w=2000" 
+];
 
 // --- SKELETON CARD LOADER COMPONENT ---
 function SkeletonCard() {
@@ -126,6 +142,22 @@ function AppContent() {
   const [campaignImages, setCampaignImages] = useState([])
   const [slideTick, setSlideTick] = useState(0)
 
+  // --- CAROUSEL BACKGROUND STATE ---
+  const [heroBgIndex, setHeroBgIndex] = useState(0);
+
+  useEffect(() => {
+    const bgInterval = setInterval(() => {
+      setHeroBgIndex((prev) => {
+        const nextIndex = (prev + 1) % heroBackgrounds.length;
+        const img = new Image();
+        img.src = heroBackgrounds[(nextIndex + 1) % heroBackgrounds.length];
+        return nextIndex;
+      });
+    }, 4000); 
+    
+    return () => clearInterval(bgInterval);
+  }, []);
+
   // AI Concierge Chat State
   const [isChatOpen, setIsChatOpen] = useState(false)
   const [chatMessages, setChatMessages] = useState([
@@ -195,7 +227,7 @@ function AppContent() {
 
   useEffect(() => {
     if (token) {
-      fetch('http://127.0.0.1:8000/users/me', {
+      fetch(`${API_URL}/users/me`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       .then(res => res.json())
@@ -212,12 +244,12 @@ function AppContent() {
   }, [token])
 
   useEffect(() => {
-    fetch('http://127.0.0.1:8000/categories').then(res => res.json()).then(setCategories)
-    fetch('http://127.0.0.1:8000/brands').then(res => res.json()).then(setBrands)
+    fetch(`${API_URL}/categories`).then(res => res.json()).then(setCategories)
+    fetch(`${API_URL}/brands`).then(res => res.json()).then(setBrands)
   }, [])
 
   useEffect(() => {
-    fetch('http://127.0.0.1:8000/campaign-images')
+    fetch(`${API_URL}/campaign-images`)
       .then(res => res.json())
       .then(data => setCampaignImages(data))
       .catch(err => console.error("Error loading campaign images:", err))
@@ -231,7 +263,7 @@ function AppContent() {
 
   useEffect(() => {
     setIsLoading(true)
-    let url = new URL('http://127.0.0.1:8000/products')
+    let url = new URL(`${API_URL}/products`)
     url.searchParams.append('limit', '50')
     if (selectedCategory) url.searchParams.append('category_id', selectedCategory)
     if (selectedBrand) url.searchParams.append('brand_id', selectedBrand)
@@ -261,7 +293,7 @@ function AppContent() {
   const handleLogin = async (e) => {
     e.preventDefault(); setError(''); setIsLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:8000/users/login', {
+      const response = await fetch(`${API_URL}/users/login`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       })
@@ -273,6 +305,7 @@ function AppContent() {
       const rawName = email.split('@')[0]
       const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1).replace(/[^a-zA-Z]/g, ' ')
       showToast(`WELCOME BACK, ${displayName} ⚡`)
+      navigate('/'); // Send them to store once logged in
       
     } catch (err) { setError(err.message) }
     setIsLoading(false)
@@ -283,12 +316,14 @@ function AppContent() {
   const handleSignup = async (e) => {
     e.preventDefault(); setSignupMessage("Processing..."); setIsLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:8000/users', {
+      const response = await fetch(`${API_URL}/users`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: signupName, email: signupEmail, password: signupPassword })
       })
       if (response.ok) {
-        setSignupMessage("SUCCESS! YOU CAN NOW LOG IN."); setSignupName(''); setSignupEmail(''); setSignupPassword('');
+        setSignupName(''); setSignupEmail(''); setSignupPassword('');
+        showToast("ACCOUNT SECURED! PLEASE LOG IN.");
+        navigate('/login'); // Send guest straight to login
       } else {
         const errorData = await response.json()
         setSignupMessage(`ERROR: ${errorData.detail}`)
@@ -308,7 +343,7 @@ function AppContent() {
     const activeUserName = currentUser?.name || currentUser?.email?.split('@')[0] || null;
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/chat/', {
+      const response = await fetch(`${API_URL}/chat/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: textToSend, user_name: activeUserName })
@@ -348,7 +383,7 @@ function AppContent() {
 
   const fetchWishlist = async () => {
     try {
-      const response = await fetch('http://127.0.0.1:8000/wishlist', { headers: { 'Authorization': `Bearer ${token}` }})
+      const response = await fetch(`${API_URL}/wishlist`, { headers: { 'Authorization': `Bearer ${token}` }})
       if (response.ok) {
         const data = await response.json();
         setWishlist(data.map(item => item.product_id));
@@ -356,22 +391,24 @@ function AppContent() {
     } catch (err) { console.error(err) }
   }
 
+  // --- ACTION GATES (Intercept Guests) ---
   const handleToggleWishlist = async (productId) => {
     if (!token) {
       showToast("PLEASE LOG IN TO SAVE ITEMS");
+      navigate('/login');
       return;
     }
     const isSaved = wishlist.includes(productId);
     setIsLoading(true);
     try {
       if (isSaved) {
-        const res = await fetch(`http://127.0.0.1:8000/wishlist/${productId}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }});
+        const res = await fetch(`${API_URL}/wishlist/${productId}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }});
         if (res.ok) {
           setWishlist(prev => prev.filter(id => id !== productId));
           showToast("REMOVED FROM VAULT");
         }
       } else {
-        const res = await fetch(`http://127.0.0.1:8000/wishlist`, {
+        const res = await fetch(`${API_URL}/wishlist`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({ product_id: productId })
         });
@@ -384,42 +421,14 @@ function AppContent() {
     setIsLoading(false);
   }
 
-  const fetchAddresses = async () => {
-    try {
-      const response = await fetch('http://127.0.0.1:8000/addresses', { headers: { 'Authorization': `Bearer ${token}` }})
-      if (response.ok) setAddresses(await response.json())
-    } catch (err) { console.error(err) }
-  }
-
-  const submitAddress = async (e) => {
-    e.preventDefault(); setIsLoading(true);
-    try {
-      const response = await fetch('http://127.0.0.1:8000/addresses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ 
-          street_address: newStreet, 
-          city: newCity, 
-          state: newState, 
-          pincode: newPincode,
-          is_default: addresses.length === 0
-        })
-      });
-      if (response.ok) {
-        showToast("ADDRESS SECURED! ⚡");
-        fetchAddresses();
-        setShowAddressForm(false);
-        setNewStreet(''); setNewCity(''); setNewState(''); setNewPincode('');
-      } else {
-        const err = await response.json(); alert(`Error: ${err.detail}`);
-      }
-    } catch(err) { console.error(err) }
-    setIsLoading(false);
-  }
-
   const handleAddToCart = async (productId, productName, sizeName = null) => {
+    if (!token) {
+      showToast("PLEASE LOG IN TO SECURE ITEMS");
+      navigate('/login');
+      return;
+    }
     setIsLoading(true)
-    const response = await fetch('http://127.0.0.1:8000/cart', {
+    const response = await fetch(`${API_URL}/cart`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify({ product_id: productId, quantity: 1, size_name: sizeName }) 
     })
@@ -433,16 +442,33 @@ function AppContent() {
     setIsLoading(false)
   }
 
+  const openCartAndFetchItems = () => { 
+    if (!token) {
+      showToast("PLEASE LOG IN TO VIEW BAG");
+      navigate('/login');
+      return;
+    }
+    setIsCartOpen(true); 
+    fetchCartItems(); 
+  }
+
+  const goToAccount = () => { 
+    if (token) {
+      fetchOrders(); fetchAddresses(); fetchWishlist(); navigate('/account'); 
+    } else {
+      navigate('/login');
+    }
+  }
+
+  // --- CORE DATA FETCHING ---
   const fetchCartItems = async () => {
-    const response = await fetch('http://127.0.0.1:8000/cart', { headers: { 'Authorization': `Bearer ${token}` }})
+    const response = await fetch(`${API_URL}/cart`, { headers: { 'Authorization': `Bearer ${token}` }})
     if (response.ok) setCartItems(await response.json())
   }
 
-  const openCartAndFetchItems = () => { setIsCartOpen(true); fetchCartItems(); }
-
   const handleUpdateQuantity = async (productId, newQuantity) => {
     if (newQuantity < 1) return
-    const response = await fetch(`http://127.0.0.1:8000/cart/${productId}`, {
+    const response = await fetch(`${API_URL}/cart/${productId}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify({ quantity: newQuantity })
     })
@@ -450,7 +476,7 @@ function AppContent() {
   }
 
   const handleRemoveItem = async (productId) => {
-    const response = await fetch(`http://127.0.0.1:8000/cart/${productId}`, {
+    const response = await fetch(`${API_URL}/cart/${productId}`, {
       method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }
     })
     if (response.ok) { fetchCartItems(); setCartCount(prev => Math.max(0, prev - 1)); }
@@ -461,7 +487,7 @@ function AppContent() {
     setIsLoading(true);
 
     try {
-      const orderRes = await fetch('http://127.0.0.1:8000/payments/create-order', {
+      const orderRes = await fetch(`${API_URL}/payments/create-order`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -485,7 +511,7 @@ function AppContent() {
         order_id: orderData.razorpay_order_id,
         handler: async function (response) {
           setIsLoading(true);
-          const verifyRes = await fetch('http://127.0.0.1:8000/payments/verify', {
+          const verifyRes = await fetch(`${API_URL}/payments/verify`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -529,19 +555,50 @@ function AppContent() {
     }
   };
 
+  const fetchAddresses = async () => {
+    try {
+      const response = await fetch(`${API_URL}/addresses`, { headers: { 'Authorization': `Bearer ${token}` }})
+      if (response.ok) setAddresses(await response.json())
+    } catch (err) { console.error(err) }
+  }
+
+  const submitAddress = async (e) => {
+    e.preventDefault(); setIsLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/addresses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ 
+          street_address: newStreet, 
+          city: newCity, 
+          state: newState, 
+          pincode: newPincode,
+          is_default: addresses.length === 0
+        })
+      });
+      if (response.ok) {
+        showToast("ADDRESS SECURED! ⚡");
+        fetchAddresses();
+        setShowAddressForm(false);
+        setNewStreet(''); setNewCity(''); setNewState(''); setNewPincode('');
+      } else {
+        const err = await response.json(); alert(`Error: ${err.detail}`);
+      }
+    } catch(err) { console.error(err) }
+    setIsLoading(false);
+  }
+
   const fetchOrders = async () => {
     try {
-      const response = await fetch('http://127.0.0.1:8000/orders', { headers: { 'Authorization': `Bearer ${token}` }})
+      const response = await fetch(`${API_URL}/orders`, { headers: { 'Authorization': `Bearer ${token}` }})
       if (response.ok) setOrders(await response.json())
     } catch (err) { console.error(err) }
   }
 
-  const goToAccount = () => { fetchOrders(); fetchAddresses(); fetchWishlist(); navigate('/account'); }
-
   const handleOpenReviews = async (product) => {
     setActiveReviewProduct(product); setReviewModalOpen(true); setIsLoading(true);
     try {
-      const response = await fetch(`http://127.0.0.1:8000/reviews/${product.id}`)
+      const response = await fetch(`${API_URL}/reviews/${product.id}`)
       if (response.ok) setProductReviews(await response.json())
     } catch (err) { console.error("Error fetching reviews", err) }
     setIsLoading(false)
@@ -550,7 +607,7 @@ function AppContent() {
   const handleSubmitReview = async (e) => {
     e.preventDefault(); setIsLoading(true);
     try {
-      const response = await fetch(`http://127.0.0.1:8000/reviews`, {
+      const response = await fetch(`${API_URL}/reviews`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ product_id: activeReviewProduct.id, rating: newReviewRating, comment: newReviewText })
       })
@@ -568,7 +625,7 @@ function AppContent() {
   const handleCreateProduct = async (e) => {
     e.preventDefault(); setIsLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:8000/products', {
+      const response = await fetch(`${API_URL}/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
@@ -592,25 +649,6 @@ function AppContent() {
     setIsLoading(false);
   }
 
-  if (!token) {
-    return (
-      <div className="login-container">
-        <div className="login-box">
-          <h2 className="bebas" style={{fontSize: '3rem', color: 'var(--lime)', marginBottom: '10px'}}>VOLT.</h2>
-          <p className="mono" style={{textAlign: 'center', marginBottom: '30px', color: 'var(--grey)'}}>PORTAL LOGIN</p>
-          {error && <div className="error-msg">{error}</div>}
-          <form onSubmit={handleLogin}>
-            <div className="form-group"><label>Email</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-            <div className="form-group"><label>Password</label><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
-            <button type="submit" className="hero-btn" style={{width: '100%'}} disabled={isLoading}>
-              {isLoading ? "PROCESSING..." : "ENTER PLATFORM"}
-            </button>
-          </form>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div>
       {isLoading && (
@@ -621,7 +659,7 @@ function AppContent() {
 
       <div className="marquee">
         <div className="marquee-track">
-          <span>★ NEW DROP EVERY FRIDAY</span><span>★ FREE SHIPPING OVER ₹3,000</span><span>★ LIMITED RUN — RESTOCK NEVER GUARANTEED</span>
+          <span>         </span><span>★ NEW DROP EVERY FRIDAY</span><span>★ FREE SHIPPING OVER ₹3,000</span><span>★ LIMITED RUN — RESTOCK NEVER GUARANTEED</span><span>★ NEW DROP EVERY FRIDAY</span><span>★ FREE SHIPPING OVER ₹3,000</span>
         </div>
       </div>
 
@@ -638,19 +676,79 @@ function AppContent() {
           )}
         </ul>
         <div className="nav-icons">
-          <button className="link-btn" onClick={goToAccount}>Account</button>
+          {/* DYNAMIC NAVBAR BUTTONS */}
+          <button className="link-btn" onClick={goToAccount}>{token ? 'Account' : 'Login'}</button>
           <button className="link-btn" style={{color: 'var(--lime)'}} onClick={openCartAndFetchItems}>Cart ({cartCount})</button>
         </div>
       </nav>
 
       <Routes>
+        <Route path="/login" element={
+          <div className="login-container" style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="login-box">
+              <h2 className="bebas" style={{fontSize: '3rem', color: 'var(--lime)', marginBottom: '10px'}}>VOLT.</h2>
+              <p className="mono" style={{textAlign: 'center', marginBottom: '30px', color: 'var(--grey)'}}>PORTAL LOGIN</p>
+              {error && <div className="error-msg">{error}</div>}
+              <form onSubmit={handleLogin}>
+                <div className="form-group"><label>Email</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+                <div className="form-group"><label>Password</label><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+                <button type="submit" className="hero-btn" style={{width: '100%'}} disabled={isLoading}>
+                  {isLoading ? "PROCESSING..." : "ENTER PLATFORM"}
+                </button>
+              </form>
+            </div>
+          </div>
+        } />
+
         <Route path="/" element={
           <>
-            <section className="hero">
-              <div className="mono" style={{color: 'var(--lime)', marginBottom: '20px', letterSpacing: '2px', fontSize: '12px'}}>// DROP 014 — OUT NOW</div>
-              <h1 className="bebas">WEAR IT <span style={{color: 'transparent', WebkitTextStroke: '2px var(--white)'}}>LOUD</span></h1>
-              <p style={{margin: '0 auto'}}>Heavyweight fabrics, boxy fits, zero filler. Every drop is capped — once it's sold, it's gone for good.</p>
-              <button className="hero-btn mono" onClick={() => navigate('/shop')}>Shop The Drop</button>
+            <section 
+              className="hero" 
+              style={{
+                position: 'relative',
+                padding: '100px 5%',
+                minHeight: '70vh',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                alignItems: 'center',
+                borderBottom: '1px solid #232323',
+                overflow: 'hidden'
+              }}
+            >
+              {/* --- SMOOTH FADE BACKGROUND LAYERS --- */}
+              {heroBackgrounds.map((bg, index) => (
+                <div
+                  key={index}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    backgroundImage: `linear-gradient(to bottom, rgba(13,13,13,0.6), rgba(13,13,13,0.95)), url(${bg})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                    opacity: index === heroBgIndex ? 1 : 0,
+                    transition: 'opacity 1.5s ease-in-out',
+                    zIndex: 1
+                  }}
+                />
+              ))}
+
+              {/* --- HERO FOREGROUND CONTENT --- */}
+              <div style={{ position: 'relative', zIndex: 2, width: '100%', textAlign: 'center' }}>
+                <DropTimer targetDate="2026-10-31T21:00:00" />
+                <h1 className="bebas" style={{ textShadow: '0 4px 20px rgba(0,0,0,0.8)' }}>
+                  WEAR IT <span style={{color: 'transparent', WebkitTextStroke: '2px var(--white)'}}>LOUD</span>
+                </h1>
+                <p className="mono" style={{ margin: '0 auto', maxWidth: '600px', color: '#c9c9c2', fontSize: '13px', lineHeight: '1.6' }}>
+                  Heavyweight fabrics, boxy fits, zero filler. Every drop is capped — once it's sold, it's gone for good.
+                </p>
+                <button className="hero-btn mono" onClick={() => navigate('/shop')} style={{ marginTop: '30px', boxShadow: '0 0 20px rgba(207, 255, 61, 0.2)' }}>
+                  Shop The Drop
+                </button>
+              </div>
             </section>
 
             <div className="section-header">
@@ -665,7 +763,7 @@ function AppContent() {
                   <SkeletonCard />
                 </>
               ) : (
-                products.slice(6, 12).map(p => <ProductCard key={p.id} product={p} handleAddToCart={handleAddToCart} handleOpenReviews={handleOpenReviews} wishlist={wishlist} handleToggleWishlist={handleToggleWishlist} />)
+                products.slice(20, 26).map(p => <ProductCard key={p.id} product={p} handleAddToCart={handleAddToCart} handleOpenReviews={handleOpenReviews} wishlist={wishlist} handleToggleWishlist={handleToggleWishlist} />)
               )}
             </div>
 
@@ -681,7 +779,7 @@ function AppContent() {
                   <SkeletonCard />
                 </>
               ) : (
-                products.slice(0, 5).map(p => <ProductCard key={p.id} product={p} handleAddToCart={handleAddToCart} handleOpenReviews={handleOpenReviews} wishlist={wishlist} handleToggleWishlist={handleToggleWishlist} />)
+                products.slice(25, 30).map(p => <ProductCard key={p.id} product={p} handleAddToCart={handleAddToCart} handleOpenReviews={handleOpenReviews} wishlist={wishlist} handleToggleWishlist={handleToggleWishlist} />)
               )}
             </div>
 
@@ -749,19 +847,22 @@ function AppContent() {
               </div>
             </section>
 
-            <div style={{ background: 'var(--black)', color: 'var(--white)', padding: '70px 5%', textAlign: 'center', borderBottom: '1px solid #232323' }}>
-              <h2 className="bebas" style={{ fontSize: '60px', margin: '0 0 10px 0', letterSpacing: '1px' }}>JOIN THE CULT.</h2>
-              <p className="mono" style={{ margin: '0 auto 30px auto', maxWidth: '450px', fontWeight: 'bold', fontSize: '13px', color: 'var(--grey)' }}>Create an account for early access to drops and exclusive archives.</p>
-              {signupMessage && <div className="mono" style={{marginBottom: '20px', fontWeight: 'bold', background: 'var(--lime)', color: 'var(--black)', padding: '10px 20px', display: 'inline-block'}}>{signupMessage}</div>}
-              <form onSubmit={handleSignup} style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', maxWidth: '800px', margin: '0 auto' }}>
-                <input type="text" placeholder="YOUR NAME" required value={signupName} onChange={e => setSignupName(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '150px' }} />
-                <input type="email" placeholder="EMAIL ADDRESS" required value={signupEmail} onChange={e => setSignupEmail(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '200px' }} />
-                <input type="password" placeholder="CREATE PASSWORD" required value={signupPassword} onChange={e => setSignupPassword(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '200px' }} />
-                <button type="submit" className="hero-btn" style={{ background: 'var(--lime)', color: 'var(--black)', border: 'none', padding: '15px 40px', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '1px', marginTop: 0 }} disabled={isLoading}>
-                  {isLoading ? '...' : 'Sign Up'}
-                </button>
-              </form>
-            </div>
+            {/* --- SMART CULT SIGNUP (Hidden if logged in) --- */}
+            {!token && (
+              <div style={{ background: 'var(--black)', color: 'var(--white)', padding: '70px 5%', textAlign: 'center', borderBottom: '1px solid #232323' }}>
+                <h2 className="bebas" style={{ fontSize: '60px', margin: '0 0 10px 0', letterSpacing: '1px' }}>JOIN THE CULT.</h2>
+                <p className="mono" style={{ margin: '0 auto 30px auto', maxWidth: '450px', fontWeight: 'bold', fontSize: '13px', color: 'var(--grey)' }}>Create an account for early access to drops and exclusive archives.</p>
+                {signupMessage && <div className="mono" style={{marginBottom: '20px', fontWeight: 'bold', background: 'var(--lime)', color: 'var(--black)', padding: '10px 20px', display: 'inline-block'}}>{signupMessage}</div>}
+                <form onSubmit={handleSignup} style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', maxWidth: '800px', margin: '0 auto' }}>
+                  <input type="text" placeholder="YOUR NAME" required value={signupName} onChange={e => setSignupName(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '150px' }} />
+                  <input type="email" placeholder="EMAIL ADDRESS" required value={signupEmail} onChange={e => setSignupEmail(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '200px' }} />
+                  <input type="password" placeholder="CREATE PASSWORD" required value={signupPassword} onChange={e => setSignupPassword(e.target.value)} style={{ flex: 1, padding: '15px 20px', border: '2px solid #232323', background: 'transparent', color: 'var(--white)', fontFamily: 'JetBrains Mono', outline: 'none', minWidth: '200px' }} />
+                  <button type="submit" className="hero-btn" style={{ background: 'var(--lime)', color: 'var(--black)', border: 'none', padding: '15px 40px', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '1px', marginTop: 0 }} disabled={isLoading}>
+                    {isLoading ? '...' : 'Sign Up'}
+                  </button>
+                </form>
+              </div>
+            )}
           </>
         } />
 
@@ -803,88 +904,138 @@ function AppContent() {
         } />
 
         <Route path="/account" element={
-          <section style={{padding: '40px 5%', maxWidth: '1320px', margin: '0 auto', minHeight: '60vh'}}>
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: '1px solid #232323', paddingBottom: '20px', marginBottom: '40px', flexWrap: 'wrap', gap: '20px'}}>
-              <div>
-                <h1 className="bebas" style={{fontSize: '50px', margin: 0}}>COMMAND CENTER</h1>
-                <p className="mono" style={{color: 'var(--lime)', margin: '10px 0 0 0', fontSize: '13px', fontWeight: 'bold'}}>
-                  WELCOME BACK, {currentUser?.name ? currentUser.name.toUpperCase() : (currentUser?.email ? currentUser.email.split('@')[0].toUpperCase() : 'USER')}
-                </p>
-              </div>
-              <button className="view-all-btn mono" onClick={handleLogout} style={{borderColor: '#ef4444', color: '#ef4444'}}>LOG OUT</button>
+          !token ? (
+            <div style={{ padding: '100px 5%', textAlign: 'center', minHeight: '50vh' }}>
+              <h2 className="bebas" style={{ fontSize: '40px' }}>PLEASE LOG IN</h2>
+              <button className="hero-btn mono" onClick={() => navigate('/login')} style={{ marginTop: '20px' }}>GO TO LOGIN</button>
             </div>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '40px' }}>
-              
-              <div>
-                <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', marginBottom: '20px' }}>PROFILE DETAILS</h3>
-                <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
-                  <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>REGISTERED NAME</p>
-                  <p className="mono" style={{ fontSize: '14px', marginBottom: '15px' }}>{currentUser?.name || 'Not Provided'}</p>
-                  <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>ACCOUNT EMAIL</p>
-                  <p className="mono" style={{ fontSize: '14px', marginBottom: '15px' }}>{currentUser?.email || email}</p>
-                  <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>ACCOUNT TYPE</p>
-                  <p className="mono" style={{ fontSize: '14px', color: currentUser?.is_admin ? 'var(--lime)' : 'var(--white)' }}>
-                    {currentUser?.is_admin ? 'ADMINISTRATOR' : 'STANDARD CLIENT'}
+          ) : (
+            <section style={{padding: '40px 5%', maxWidth: '1320px', margin: '0 auto', minHeight: '60vh'}}>
+              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: '1px solid #232323', paddingBottom: '20px', marginBottom: '40px', flexWrap: 'wrap', gap: '20px'}}>
+                <div>
+                  <h1 className="bebas" style={{fontSize: '50px', margin: 0}}>COMMAND CENTER</h1>
+                  <p className="mono" style={{color: 'var(--lime)', margin: '10px 0 0 0', fontSize: '13px', fontWeight: 'bold'}}>
+                    WELCOME BACK, {currentUser?.name ? currentUser.name.toUpperCase() : (currentUser?.email ? currentUser.email.split('@')[0].toUpperCase() : 'USER')}
                   </p>
                 </div>
+                <button className="view-all-btn mono" onClick={handleLogout} style={{borderColor: '#ef4444', color: '#ef4444'}}>LOG OUT</button>
+              </div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '40px' }}>
                 
-                <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', margin: '40px 0 20px' }}>SAVED ADDRESSES</h3>
-                <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
+                <div>
+                  <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', marginBottom: '20px' }}>PROFILE DETAILS</h3>
+                  <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
+                    <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>REGISTERED NAME</p>
+                    <p className="mono" style={{ fontSize: '14px', marginBottom: '15px' }}>{currentUser?.name || 'Not Provided'}</p>
+                    <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>ACCOUNT EMAIL</p>
+                    <p className="mono" style={{ fontSize: '14px', marginBottom: '15px' }}>{currentUser?.email || email}</p>
+                    <p className="mono" style={{ color: 'var(--grey)', fontSize: '11px', marginBottom: '5px' }}>ACCOUNT TYPE</p>
+                    <p className="mono" style={{ fontSize: '14px', color: currentUser?.is_admin ? 'var(--lime)' : 'var(--white)' }}>
+                      {currentUser?.is_admin ? 'ADMINISTRATOR' : 'STANDARD CLIENT'}
+                    </p>
+                  </div>
                   
-                  {addresses.length === 0 && !showAddressForm ? (
-                    <div style={{textAlign: 'center'}}>
-                      <p className="mono" style={{ color: 'var(--grey)', fontSize: '13px' }}>No delivery coordinates saved.</p>
-                      <button className="view-all-btn mono" style={{ marginTop: '10px' }} onClick={() => setShowAddressForm(true)}>+ ADD ADDRESS</button>
-                    </div>
-                  ) : (
-                    <div style={{display: 'flex', flexDirection: 'column', gap: '15px'}}>
-                      {addresses.map(addr => (
-                        <div key={addr.id} style={{ border: '1px solid #232323', padding: '15px', position: 'relative' }}>
-                          {addr.is_default && <span className="mono" style={{position: 'absolute', top: '15px', right: '15px', color: 'var(--black)', background: 'var(--lime)', padding: '2px 6px', fontSize: '10px', fontWeight: 'bold'}}>DEFAULT</span>}
-                          <p className="mono" style={{ fontSize: '13px', margin: '0 0 5px 0', color: 'var(--white)' }}>{addr.street_address}</p>
-                          <p className="mono" style={{ fontSize: '13px', color: 'var(--grey)', margin: '0' }}>{addr.city}, {addr.state} {addr.pincode}</p>
-                        </div>
-                      ))}
-                      {!showAddressForm && (
-                        <button className="view-all-btn mono" style={{ marginTop: '10px', width: 'fit-content' }} onClick={() => setShowAddressForm(true)}>+ ADD NEW</button>
-                      )}
-                    </div>
-                  )}
+                  <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', margin: '40px 0 20px' }}>SAVED ADDRESSES</h3>
+                  <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
+                    
+                    {addresses.length === 0 && !showAddressForm ? (
+                      <div style={{textAlign: 'center'}}>
+                        <p className="mono" style={{ color: 'var(--grey)', fontSize: '13px' }}>No delivery coordinates saved.</p>
+                        <button className="view-all-btn mono" style={{ marginTop: '10px' }} onClick={() => setShowAddressForm(true)}>+ ADD ADDRESS</button>
+                      </div>
+                    ) : (
+                      <div style={{display: 'flex', flexDirection: 'column', gap: '15px'}}>
+                        {addresses.map(addr => (
+                          <div key={addr.id} style={{ border: '1px solid #232323', padding: '15px', position: 'relative' }}>
+                            {addr.is_default && <span className="mono" style={{position: 'absolute', top: '15px', right: '15px', color: 'var(--black)', background: 'var(--lime)', padding: '2px 6px', fontSize: '10px', fontWeight: 'bold'}}>DEFAULT</span>}
+                            <p className="mono" style={{ fontSize: '13px', margin: '0 0 5px 0', color: 'var(--white)' }}>{addr.street_address}</p>
+                            <p className="mono" style={{ fontSize: '13px', color: 'var(--grey)', margin: '0' }}>{addr.city}, {addr.state} {addr.pincode}</p>
+                          </div>
+                        ))}
+                        {!showAddressForm && (
+                          <button className="view-all-btn mono" style={{ marginTop: '10px', width: 'fit-content' }} onClick={() => setShowAddressForm(true)}>+ ADD NEW</button>
+                        )}
+                      </div>
+                    )}
 
-                  {showAddressForm && (
-                    <form onSubmit={submitAddress} style={{ marginTop: addresses.length > 0 ? '20px' : '0', borderTop: addresses.length > 0 ? '1px dashed #232323' : 'none', paddingTop: addresses.length > 0 ? '20px' : '0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <input type="text" placeholder="Street Address / Flat No." required value={newStreet} onChange={e => setNewStreet(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
-                      <div style={{ display: 'flex', gap: '10px' }}>
-                        <input type="text" placeholder="City (e.g. Nellore)" required value={newCity} onChange={e => setNewCity(e.target.value)} style={{ flex: 1, padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
-                        <input type="text" placeholder="State (e.g. Andhra Pradesh)" required value={newState} onChange={e => setNewState(e.target.value)} style={{ flex: 1, padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                    {showAddressForm && (
+                      <form onSubmit={submitAddress} style={{ marginTop: addresses.length > 0 ? '20px' : '0', borderTop: addresses.length > 0 ? '1px dashed #232323' : 'none', paddingTop: addresses.length > 0 ? '20px' : '0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <input type="text" placeholder="Street Address / Flat No." required value={newStreet} onChange={e => setNewStreet(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                          <input type="text" placeholder="City (e.g. Nellore)" required value={newCity} onChange={e => setNewCity(e.target.value)} style={{ flex: 1, padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                          <input type="text" placeholder="State (e.g. Andhra Pradesh)" required value={newState} onChange={e => setNewState(e.target.value)} style={{ flex: 1, padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                        </div>
+                        <input type="text" placeholder="Pincode (e.g. 524001)" required value={newPincode} onChange={e => setNewPincode(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                          <button type="submit" className="hero-btn" style={{ flex: 1, margin: 0, padding: '12px' }} disabled={isLoading}>
+                            {isLoading ? 'SAVING...' : 'SAVE ADDRESS'}
+                          </button>
+                          <button type="button" className="view-all-btn mono" style={{ flex: 1, borderColor: '#ef4444', color: '#ef4444' }} onClick={() => setShowAddressForm(false)}>CANCEL</button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+
+                  <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', margin: '40px 0 20px' }}>THE VAULT</h3>
+                  <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
+                    {wishlist.length === 0 ? (
+                      <p className="mono" style={{ textAlign: 'center', color: 'var(--grey)', fontSize: '13px' }}>Your vault is empty.</p>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '15px' }}>
+                        {wishlist.map(pid => {
+                          const rp = products.find(p => p.id === pid);
+                          if (!rp) return null;
+                          return (
+                            <div key={pid} style={{ border: '1px solid #232323', padding: '10px', textAlign: 'center', position: 'relative' }}>
+                              <img src={rp.images?.[0]?.image_url || 'https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=200'} alt={rp.name} style={{ width: '100%', height: '120px', objectFit: 'cover', marginBottom: '10px' }} />
+                              <p className="mono" style={{ fontSize: '10px', color: 'var(--white)', margin: '0 0 5px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rp.name}</p>
+                              <p className="mono" style={{ fontSize: '12px', color: 'var(--lime)', margin: '0 0 10px 0' }}>₹{rp.price}</p>
+                              <button onClick={() => handleToggleWishlist(pid)} className="mono" style={{ fontSize: '9px', background: 'none', border: '1px solid #ef4444', color: '#ef4444', padding: '3px 8px', cursor: 'pointer' }}>REMOVE</button>
+                            </div>
+                          )
+                        })}
                       </div>
-                      <input type="text" placeholder="Pincode (e.g. 524001)" required value={newPincode} onChange={e => setNewPincode(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
-                      <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                        <button type="submit" className="hero-btn" style={{ flex: 1, margin: 0, padding: '12px' }} disabled={isLoading}>
-                          {isLoading ? 'SAVING...' : 'SAVE ADDRESS'}
-                        </button>
-                        <button type="button" className="view-all-btn mono" style={{ flex: 1, borderColor: '#ef4444', color: '#ef4444' }} onClick={() => setShowAddressForm(false)}>CANCEL</button>
-                      </div>
-                    </form>
-                  )}
+                    )}
+                  </div>
                 </div>
 
-                <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', margin: '40px 0 20px' }}>THE VAULT</h3>
-                <div style={{ background: 'var(--panel)', padding: '20px', border: '1px solid #232323' }}>
-                  {wishlist.length === 0 ? (
-                    <p className="mono" style={{ textAlign: 'center', color: 'var(--grey)', fontSize: '13px' }}>Your vault is empty.</p>
-                  ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '15px' }}>
-                      {wishlist.map(pid => {
-                        const rp = products.find(p => p.id === pid);
-                        if (!rp) return null;
+                <div style={{ gridColumn: 'span 2' }}>
+                  <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', marginBottom: '20px' }}>ORDER ARCHIVES</h3>
+                  {orders.length === 0 ? <p className="mono" style={{ textAlign: 'center', color: 'var(--grey)', margin: '40px 0' }}>No past drops secured yet.</p> : (
+                    <div style={{display: 'flex', flexDirection: 'column', gap: '20px'}}>
+                      {orders.map((order, index) => {
+                        const orderTotal = (order.items || []).reduce((sum, item) => {
+                          const rp = products.find(p => p.id === item.product_id)
+                          return sum + (rp ? rp.price * item.quantity : 0)
+                        }, 0)
                         return (
-                          <div key={pid} style={{ border: '1px solid #232323', padding: '10px', textAlign: 'center', position: 'relative' }}>
-                            <img src={rp.images?.[0]?.image_url || 'https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=200'} alt={rp.name} style={{ width: '100%', height: '120px', objectFit: 'cover', marginBottom: '10px' }} />
-                            <p className="mono" style={{ fontSize: '10px', color: 'var(--white)', margin: '0 0 5px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rp.name}</p>
-                            <p className="mono" style={{ fontSize: '12px', color: 'var(--lime)', margin: '0 0 10px 0' }}>₹{rp.price}</p>
-                            <button onClick={() => handleToggleWishlist(pid)} className="mono" style={{ fontSize: '9px', background: 'none', border: '1px solid #ef4444', color: '#ef4444', padding: '3px 8px', cursor: 'pointer' }}>REMOVE</button>
+                          <div key={order.id || index} style={{background: 'var(--panel)', border: '1px solid #232323', padding: '25px'}}>
+                            <div style={{display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #232323', paddingBottom: '15px', marginBottom: '15px', flexWrap: 'wrap', gap: '10px'}}>
+                              <div>
+                                <span className="bebas" style={{color: 'var(--white)', fontSize: '26px', letterSpacing: '1px'}}>ORDER #{order.id}</span>
+                                <div className="mono" style={{color: 'var(--grey)', fontSize: '11px', marginTop: '5px'}}>{new Date(order.created_at || Date.now()).toLocaleString()}</div>
+                              </div>
+                              <div className="mono" style={{ color: 'var(--black)', background: 'var(--lime)', padding: '4px 10px', fontSize: '11px', fontWeight: 'bold', height: 'fit-content' }}>
+                                STATUS: PROCESSING
+                              </div>
+                            </div>
+                            <div style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
+                              {(order.items || []).map(item => {
+                                const rp = products.find(p => p.id === item.product_id)
+                                return (
+                                  <div key={item.id} style={{display: 'flex', justifyContent: 'space-between'}} className="mono">
+                                    <span style={{fontSize: '14px', color: 'var(--grey)'}}>
+                                      {item.quantity}x {rp ? rp.name : `Product ID ${item.product_id}`} {item.size_name && <span style={{color: 'var(--lime)'}}> [{item.size_name}]</span>}
+                                    </span>
+                                    <span style={{color: 'var(--white)'}}>₹{rp ? rp.price * item.quantity : 0}</span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                            <div className="bebas" style={{textAlign: 'right', marginTop: '20px', paddingTop: '15px', borderTop: '1px dashed #232323', fontSize: '28px'}}>
+                              TOTAL: <span style={{color: 'var(--lime)', marginLeft: '15px'}}>₹{orderTotal}</span>
+                            </div>
                           </div>
                         )
                       })}
@@ -892,128 +1043,92 @@ function AppContent() {
                   )}
                 </div>
               </div>
-
-              <div style={{ gridColumn: 'span 2' }}>
-                <h3 className="bebas" style={{ fontSize: '24px', borderBottom: '1px solid #232323', paddingBottom: '10px', marginBottom: '20px' }}>ORDER ARCHIVES</h3>
-                {orders.length === 0 ? <p className="mono" style={{ textAlign: 'center', color: 'var(--grey)', margin: '40px 0' }}>No past drops secured yet.</p> : (
-                  <div style={{display: 'flex', flexDirection: 'column', gap: '20px'}}>
-                    {orders.map((order, index) => {
-                      const orderTotal = (order.items || []).reduce((sum, item) => {
-                        const rp = products.find(p => p.id === item.product_id)
-                        return sum + (rp ? rp.price * item.quantity : 0)
-                      }, 0)
-                      return (
-                        <div key={order.id || index} style={{background: 'var(--panel)', border: '1px solid #232323', padding: '25px'}}>
-                          <div style={{display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #232323', paddingBottom: '15px', marginBottom: '15px', flexWrap: 'wrap', gap: '10px'}}>
-                            <div>
-                              <span className="bebas" style={{color: 'var(--white)', fontSize: '26px', letterSpacing: '1px'}}>ORDER #{order.id}</span>
-                              <div className="mono" style={{color: 'var(--grey)', fontSize: '11px', marginTop: '5px'}}>{new Date(order.created_at || Date.now()).toLocaleString()}</div>
-                            </div>
-                            <div className="mono" style={{ color: 'var(--black)', background: 'var(--lime)', padding: '4px 10px', fontSize: '11px', fontWeight: 'bold', height: 'fit-content' }}>
-                              STATUS: PROCESSING
-                            </div>
-                          </div>
-                          <div style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
-                            {(order.items || []).map(item => {
-                              const rp = products.find(p => p.id === item.product_id)
-                              return (
-                                <div key={item.id} style={{display: 'flex', justifyContent: 'space-between'}} className="mono">
-                                  <span style={{fontSize: '14px', color: 'var(--grey)'}}>
-                                    {item.quantity}x {rp ? rp.name : `Product ID ${item.product_id}`} {item.size_name && <span style={{color: 'var(--lime)'}}> [{item.size_name}]</span>}
-                                  </span>
-                                  <span style={{color: 'var(--white)'}}>₹{rp ? rp.price * item.quantity : 0}</span>
-                                </div>
-                              )
-                            })}
-                          </div>
-                          <div className="bebas" style={{textAlign: 'right', marginTop: '20px', paddingTop: '15px', borderTop: '1px dashed #232323', fontSize: '28px'}}>
-                            TOTAL: <span style={{color: 'var(--lime)', marginLeft: '15px'}}>₹{orderTotal}</span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
+            </section>
+          )
         } />
 
         <Route path="/admin" element={
-          <section style={{padding: '40px 5%', maxWidth: '1320px', margin: '0 auto', minHeight: '60vh'}}>
-            <div style={{borderBottom: '1px solid #232323', paddingBottom: '20px', marginBottom: '40px'}}>
-              <h1 className="bebas" style={{fontSize: '50px', margin: 0, color: 'var(--lime)'}}>COMMAND CENTER</h1>
-              <p className="mono" style={{color: 'var(--grey)', margin: '10px 0 0 0', fontSize: '13px'}}>SECURE STORE MANAGEMENT</p>
+          (!token || !currentUser?.is_admin) ? (
+            <div style={{ padding: '100px 5%', textAlign: 'center', minHeight: '50vh' }}>
+              <h2 className="bebas" style={{ color: '#ef4444', fontSize: '50px' }}>ACCESS DENIED</h2>
+              <p className="mono" style={{ color: 'var(--grey)' }}>You do not have clearance for this terminal.</p>
             </div>
+          ) : (
+            <section style={{padding: '40px 5%', maxWidth: '1320px', margin: '0 auto', minHeight: '60vh'}}>
+              <div style={{borderBottom: '1px solid #232323', paddingBottom: '20px', marginBottom: '40px'}}>
+                <h1 className="bebas" style={{fontSize: '50px', margin: 0, color: 'var(--lime)'}}>COMMAND CENTER</h1>
+                <p className="mono" style={{color: 'var(--grey)', margin: '10px 0 0 0', fontSize: '13px'}}>SECURE STORE MANAGEMENT</p>
+              </div>
 
-            <div style={{ background: 'var(--panel)', border: '1px solid #232323', padding: '30px', maxWidth: '600px' }}>
-              <h2 className="bebas" style={{ fontSize: '30px', marginBottom: '20px' }}>ADD NEW PRODUCT</h2>
-              <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                <div style={{display: 'flex', flexDirection: 'column', gap: '5px'}}>
-                  <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>PRODUCT NAME</label>
-                  <input type="text" required value={newProdName} onChange={e => setNewProdName(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
-                </div>
-                
-                <div style={{display: 'flex', gap: '15px'}}>
-                  <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
-                    <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>PRICE (₹)</label>
-                    <input type="number" required value={newProdPrice} onChange={e => setNewProdPrice(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+              <div style={{ background: 'var(--panel)', border: '1px solid #232323', padding: '30px', maxWidth: '600px' }}>
+                <h2 className="bebas" style={{ fontSize: '30px', marginBottom: '20px' }}>ADD NEW PRODUCT</h2>
+                <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                  <div style={{display: 'flex', flexDirection: 'column', gap: '5px'}}>
+                    <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>PRODUCT NAME</label>
+                    <input type="text" required value={newProdName} onChange={e => setNewProdName(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
                   </div>
-                  <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
-                    <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>INITIAL STOCK</label>
-                    <input type="number" required value={newProdStock} onChange={e => setNewProdStock(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
-                  </div>
-                </div>
-
-                <div style={{display: 'flex', gap: '15px'}}>
-                  <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
-                    <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>CATEGORY</label>
-                    <select required value={newProdCat} onChange={e => setNewProdCat(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }}>
-                      <option value="">SELECT...</option>
-                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
-                    <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>BRAND</label>
-                    <select required value={newProdBrand} onChange={e => setNewProdBrand(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }}>
-                      <option value="">SELECT...</option>
-                      {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ border: '1px dashed #232323', padding: '15px', marginTop: '10px' }}>
-                  <label className="mono" style={{fontSize: '11px', color: 'var(--lime)', display: 'block', marginBottom: '10px'}}>ADD SIZES (OPTIONAL)</label>
                   
-                  {newProdSizes.length > 0 && (
-                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '15px' }}>
-                      {newProdSizes.map((s, idx) => (
-                        <div key={idx} className="mono" style={{ background: '#111', border: '1px solid #333', padding: '5px 10px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span>{s.size_name}: {s.stock}</span>
-                          <button type="button" onClick={() => setNewProdSizes(prev => prev.filter((_, i) => i !== idx))} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>✕</button>
-                        </div>
-                      ))}
+                  <div style={{display: 'flex', gap: '15px'}}>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
+                      <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>PRICE (₹)</label>
+                      <input type="number" required value={newProdPrice} onChange={e => setNewProdPrice(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
                     </div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: '10px' }}>
-                    <input type="text" placeholder="Size (e.g. XL)" value={tempSizeName} onChange={e => setTempSizeName(e.target.value)} style={{ padding: '8px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono', width: '100px' }} />
-                    <input type="number" placeholder="Stock" value={tempSizeStock} onChange={e => setTempSizeStock(e.target.value)} style={{ padding: '8px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono', width: '100px' }} />
-                    <button type="button" onClick={() => {
-                      if (tempSizeName && tempSizeStock) {
-                        setNewProdSizes(prev => [...prev, { size_name: tempSizeName.toUpperCase(), stock: parseInt(tempSizeStock) }]);
-                        setTempSizeName(''); setTempSizeStock('');
-                      }
-                    }} style={{ background: '#232323', color: 'white', border: 'none', padding: '0 15px', fontFamily: 'JetBrains Mono', cursor: 'pointer' }}>ADD</button>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
+                      <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>INITIAL STOCK</label>
+                      <input type="number" required value={newProdStock} onChange={e => setNewProdStock(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }} />
+                    </div>
                   </div>
-                </div>
 
-                <button type="submit" className="hero-btn" style={{ marginTop: '20px' }} disabled={isLoading}>
-                  {isLoading ? 'PROCESSING...' : 'PUBLISH TO STORE'}
-                </button>
-              </form>
-            </div>
-          </section>
+                  <div style={{display: 'flex', gap: '15px'}}>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
+                      <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>CATEGORY</label>
+                      <select required value={newProdCat} onChange={e => setNewProdCat(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }}>
+                        <option value="">SELECT...</option>
+                        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: '5px', flex: 1}}>
+                      <label className="mono" style={{fontSize: '11px', color: 'var(--grey)'}}>BRAND</label>
+                      <select required value={newProdBrand} onChange={e => setNewProdBrand(e.target.value)} style={{ padding: '12px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono' }}>
+                        <option value="">SELECT...</option>
+                        {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ border: '1px dashed #232323', padding: '15px', marginTop: '10px' }}>
+                    <label className="mono" style={{fontSize: '11px', color: 'var(--lime)', display: 'block', marginBottom: '10px'}}>ADD SIZES (OPTIONAL)</label>
+                    
+                    {newProdSizes.length > 0 && (
+                      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '15px' }}>
+                        {newProdSizes.map((s, idx) => (
+                          <div key={idx} className="mono" style={{ background: '#111', border: '1px solid #333', padding: '5px 10px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span>{s.size_name}: {s.stock}</span>
+                            <button type="button" onClick={() => setNewProdSizes(prev => prev.filter((_, i) => i !== idx))} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>✕</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <input type="text" placeholder="Size (e.g. XL)" value={tempSizeName} onChange={e => setTempSizeName(e.target.value)} style={{ padding: '8px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono', width: '100px' }} />
+                      <input type="number" placeholder="Stock" value={tempSizeStock} onChange={e => setTempSizeStock(e.target.value)} style={{ padding: '8px', background: 'var(--black)', color: 'white', border: '1px solid #232323', outline: 'none', fontFamily: 'JetBrains Mono', width: '100px' }} />
+                      <button type="button" onClick={() => {
+                        if (tempSizeName && tempSizeStock) {
+                          setNewProdSizes(prev => [...prev, { size_name: tempSizeName.toUpperCase(), stock: parseInt(tempSizeStock) }]);
+                          setTempSizeName(''); setTempSizeStock('');
+                        }
+                      }} style={{ background: '#232323', color: 'white', border: 'none', padding: '0 15px', fontFamily: 'JetBrains Mono', cursor: 'pointer' }}>ADD</button>
+                    </div>
+                  </div>
+
+                  <button type="submit" className="hero-btn" style={{ marginTop: '20px' }} disabled={isLoading}>
+                    {isLoading ? 'PROCESSING...' : 'PUBLISH TO STORE'}
+                  </button>
+                </form>
+              </div>
+            </section>
+          )
         } />
 
         <Route path="/blockcraft" element={<Blockcraft />} />

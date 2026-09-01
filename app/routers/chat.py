@@ -6,7 +6,9 @@ from app.database import get_db
 from app import schemas, models
 from google import genai
 from google.genai import types
+from dotenv import load_dotenv
 
+load_dotenv()
 router = APIRouter(
     prefix="/chat",
     tags=["Chat"]
