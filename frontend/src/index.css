@@ -402,3 +402,7 @@ footer { padding: 70px 5% 30px; }
   font-size: 12px;
   cursor: pointer;
 }
+.split-flap-text {
+  max-width: 100%;
+  overflow-x: hidden;
+}
