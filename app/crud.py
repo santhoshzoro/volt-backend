@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Product, ProductImage, Category, Brand
 from app import models
@@ -17,7 +17,12 @@ def get_products(
     sort_by: str = "id",
     order: str = "asc"
 ):
-    query = db.query(Product)
+    query = db.query(Product).options(
+        joinedload(Product.category),
+        joinedload(Product.brand),
+        selectinload(Product.images),
+        selectinload(Product.sizes)
+    )
 
     if category_id is not None:
         query = query.filter(Product.category_id == category_id)
@@ -75,7 +80,12 @@ def create_product(db: Session, product: schemas.ProductCreate):
 
 def get_product(db: Session, product_id: int):
 
-    return db.query(Product).filter(
+    return db.query(Product).options(
+        joinedload(Product.category),
+        joinedload(Product.brand),
+        selectinload(Product.images),
+        selectinload(Product.sizes)
+    ).filter(
         Product.id == product_id
     ).first()
 
@@ -265,11 +275,12 @@ def create_order(db: Session, user_id: int):
     total_price = 0
     order_items_data = []
 
-    # 2. Loop through the cart to calculate the total cost
+    # 2. Batch fetch products in cart to calculate total cost without per-item queries
+    product_ids = [item.product_id for item in cart_items]
+    products_map = {p.id: p for p in db.query(models.Product).filter(models.Product.id.in_(product_ids)).all()}
+
     for item in cart_items:
-        # We have to look up the actual Product to get its current price
-        product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
-        
+        product = products_map.get(item.product_id)
         if product:
             item_cost = product.price * item.quantity
             total_price += item_cost
@@ -311,15 +322,10 @@ def create_order(db: Session, user_id: int):
 
 
 def get_user_orders(db: Session, user_id: int):
-    # Fetch a user's entire order history
-    orders = db.query(models.Order).filter(models.Order.user_id == user_id).all()
-    
-    # Attach the items to each order so the receipt is complete
-    for order in orders:
-        items = db.query(models.OrderItem).filter(models.OrderItem.order_id == order.id).all()
-        order.items = items
-        
-    return orders
+    # Fetch a user's entire order history with items eager-loaded in a single query
+    return db.query(models.Order).options(
+        selectinload(models.Order.items)
+    ).filter(models.Order.user_id == user_id).all()
 
 
 # --- REVIEW CRUD FUNCTIONS ---

@@ -64,7 +64,7 @@ function ProductCard({ product, handleAddToCart, handleOpenReviews, wishlist = [
 
         {images.length > 0 ? (
           <>
-            <img src={images[imageIndex].image_url} alt={product.name} className="product-image" />
+            <img src={images[imageIndex].image_url} alt={product.name} className="product-image" loading="lazy" decoding="async" />
             {images.length > 1 && (
               <>
                 <button className="slider-btn left" onClick={prevImage}>&lt;</button>
@@ -244,15 +244,17 @@ function AppContent() {
   }, [token])
 
   useEffect(() => {
-    fetch(`${API_URL}/categories`).then(res => res.json()).then(setCategories)
-    fetch(`${API_URL}/brands`).then(res => res.json()).then(setBrands)
-  }, [])
-
-  useEffect(() => {
-    fetch(`${API_URL}/campaign-images`)
-      .then(res => res.json())
-      .then(data => setCampaignImages(data))
-      .catch(err => console.error("Error loading campaign images:", err))
+    Promise.all([
+      fetch(`${API_URL}/categories`).then(res => res.json()),
+      fetch(`${API_URL}/brands`).then(res => res.json()),
+      fetch(`${API_URL}/campaign-images`).then(res => res.json())
+    ])
+      .then(([cats, brs, imgs]) => {
+        setCategories(cats)
+        setBrands(brs)
+        setCampaignImages(imgs)
+      })
+      .catch(err => console.error("Error loading initial data:", err))
 
     const interval = setInterval(() => {
       setSlideTick(prev => prev + 1)
@@ -279,13 +281,11 @@ function AppContent() {
       url.searchParams.append('sort_by', 'name'); url.searchParams.append('order', 'asc')
     }
 
-   fetch(url)
+    fetch(url)
       .then(res => res.json())
       .then(data => {
-        setTimeout(() => {
-          setProducts(data)
-          setIsLoading(false)
-        }, 1500)
+        setProducts(data)
+        setIsLoading(false)
       })
       .catch(() => setIsLoading(false))
   }, [selectedCategory, selectedBrand, searchQuery, sortOption])
@@ -454,7 +454,8 @@ function AppContent() {
 
   const goToAccount = () => { 
     if (token) {
-      fetchOrders(); fetchAddresses(); fetchWishlist(); navigate('/account'); 
+      Promise.all([fetchOrders(), fetchAddresses(), fetchWishlist()]);
+      navigate('/account'); 
     } else {
       navigate('/login');
     }
@@ -822,6 +823,8 @@ function AppContent() {
                           src={imgUrl} 
                           alt={`Volt Lifestyle ${frameIndex}-${imgIdx}`} 
                           className={imgIdx === activeIndex ? 'active' : ''} 
+                          loading="lazy"
+                          decoding="async"
                         />
                       ))}
                     </div>
@@ -831,7 +834,7 @@ function AppContent() {
             </section>
 
             <div style={{ position: 'relative', width: '100%', height: '500px', backgroundColor: '#000', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <img src="https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=2000" alt="Editorial" style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: '0.4' }} />
+              <img src="https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=2000" alt="Editorial" loading="lazy" decoding="async" style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: '0.4' }} />
               <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: '20px' }}>
                 <h2 className="bebas" style={{ fontSize: 'clamp(50px, 8vw, 90px)', margin: '0', letterSpacing: '2px', color: 'var(--white)' }}>THE MIDNIGHT EDITORIAL</h2>
                 <p className="mono" style={{ color: 'var(--lime)', fontWeight: 'bold', fontSize: '14px', letterSpacing: '1px' }}>CURATED FITS. ZERO COMPROMISE.</p>
@@ -988,7 +991,7 @@ function AppContent() {
                           if (!rp) return null;
                           return (
                             <div key={pid} style={{ border: '1px solid #232323', padding: '10px', textAlign: 'center', position: 'relative' }}>
-                              <img src={rp.images?.[0]?.image_url || 'https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=200'} alt={rp.name} style={{ width: '100%', height: '120px', objectFit: 'cover', marginBottom: '10px' }} />
+                              <img src={rp.images?.[0]?.image_url || 'https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&q=80&w=200'} alt={rp.name} loading="lazy" decoding="async" style={{ width: '100%', height: '120px', objectFit: 'cover', marginBottom: '10px' }} />
                               <p className="mono" style={{ fontSize: '10px', color: 'var(--white)', margin: '0 0 5px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rp.name}</p>
                               <p className="mono" style={{ fontSize: '12px', color: 'var(--lime)', margin: '0 0 10px 0' }}>₹{rp.price}</p>
                               <button onClick={() => handleToggleWishlist(pid)} className="mono" style={{ fontSize: '9px', background: 'none', border: '1px solid #ef4444', color: '#ef4444', padding: '3px 8px', cursor: 'pointer' }}>REMOVE</button>

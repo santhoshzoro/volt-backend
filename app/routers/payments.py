@@ -38,12 +38,15 @@ def create_razorpay_order(
     if not cart_items:
         raise HTTPException(status_code=400, detail="Your cart is empty")
 
-    # 2. Calculate total amount in INR
-    total_amount = 0
-    for item in cart_items:
-        product = crud.get_product(db=db, product_id=item.product_id)
-        if product:
-            total_amount += product.price * item.quantity
+    # 2. Batch fetch all products in cart and calculate total amount in INR
+    product_ids = [item.product_id for item in cart_items]
+    products_map = {p.id: p for p in db.query(models.Product).filter(models.Product.id.in_(product_ids)).all()}
+    
+    total_amount = sum(
+        products_map[item.product_id].price * item.quantity
+        for item in cart_items
+        if item.product_id in products_map
+    )
 
     # 3. Convert INR to Paise (1 INR = 100 Paise)
     amount_in_paise = int(total_amount * 100)

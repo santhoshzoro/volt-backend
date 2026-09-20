@@ -9,8 +9,6 @@ from app.database import get_db
 
 from app.routers import products, product_images, categories, brands, users, cart, orders, reviews, payments, addresses, wishlist, chat
 
-models.Base.metadata.create_all(bind=engine)
-
 app = FastAPI()
 
 # ---middleware to communicate with React frontend ---

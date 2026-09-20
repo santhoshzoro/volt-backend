@@ -122,8 +122,7 @@ class Order(Base):
     status = Column(String, default="pending", nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), server_default=text('now()'), nullable=False)
 
-    # 4. Optional: Which size do they want?
-    # size_name = Column(String, nullable=True)
+    items = relationship("OrderItem")
 
 
 class OrderItem(Base):

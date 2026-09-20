@@ -12,9 +12,11 @@ load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 
-# Create database connection
+# Create database connection with connection health check and pool management
 engine = create_engine(
     DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=300,
     connect_args={"prepare_threshold": None}
 )
 
